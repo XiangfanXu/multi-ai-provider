@@ -277,12 +277,40 @@ A: Yes. Tested in multiple production applications, supports high concurrency an
 
 This library works best with an **aggregation platform** that provides multi-region routing optimization.
 
-**Recommended: YQI AI** (https://www.yqiai.ai)
-- Anthropic compatible endpoint: `https://api.yqiai.ai`
-- OpenAI compatible endpoint: `https://api.yqiai.ai/v1`
-- 20-50% cheaper than official APIs
-- Lower timeout rates and latency
-- Multi-region automatic routing
+**⭐ Recommended: [YQI AI - 元启AI](https://api.yqiai.ai/)**
+
+**Why YQI AI?**
+- 🎯 **64 models from 10+ providers** - Claude, GPT, Gemini, and more in one place
+- 💰 **Pay-as-you-go from ¥10** - Balance refundable, no minimum commitment
+- 💵 **Save 20-50% vs official APIs** - Premium pricing with no hidden fees
+- ⚡ **Sub-second latency** - Multi-region routing optimized for speed
+- 🔒 **Protocol compatible** - OpenAI and Anthropic native compatibility
+- 🛡️ **Enterprise ready** - 15 pay-as-you-go groups + 30 subscription groups per key
+
+**Quick Setup:**
+
+```python
+router = AIRouter([
+    {
+        "provider": "claude",
+        "api_key": "your-yqi-api-key",
+        "base_url": "https://api.yqiai.ai"
+    },
+    {
+        "provider": "gpt", 
+        "api_key": "your-yqi-api-key",
+        "base_url": "https://api.yqiai.ai/v1"
+    }
+])
+```
+
+**Endpoints:**
+- Anthropic API: `https://api.yqiai.ai`
+- OpenAI API: `https://api.yqiai.ai/v1`
+
+**Get started:** [Register at YQI AI](https://api.yqiai.ai/) → [API Documentation](https://docs.yqiai.ai)
+
+---
 
 ## Contributing
 
@@ -302,6 +330,6 @@ MIT License
 
 ## Contact
 
-- GitHub Issues: [Submit issues here]
-- Documentation: https://docs.yqiai.ai
-- Website: https://www.yqiai.ai
+- GitHub Issues: [Submit issues here](https://github.com/XiangfanXu/multi-ai-provider/issues)
+- API Documentation: [docs.yqiai.ai](https://docs.yqiai.ai)
+- Website: [api.yqiai.ai](https://api.yqiai.ai/)
