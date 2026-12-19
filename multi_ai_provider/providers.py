@@ -1,102 +1,140 @@
-"""
-AI Provider implementations for multi-ai-provider library.
-"""
+"""Provider implementations for different AI services"""
 
-import os
-from typing import Optional, List, Dict, Any
+import time
+import logging
+from abc import ABC, abstractmethod
+from anthropic import Anthropic
+from openai import OpenAI
+
+from .router import Response
+
+logger = logging.getLogger(__name__)
 
 
-class BaseProvider:
-    """Base class for all AI providers."""
+class BaseProvider(ABC):
+    """Base class for AI providers"""
 
-    def __init__(self, api_key: Optional[str] = None, base_url: Optional[str] = None):
-        self.api_key = api_key or os.getenv(f"{self.__class__.__name__.upper()}_API_KEY")
-        self.base_url = base_url or self._default_base_url()
+    def __init__(self, base_url: str, api_key: str):
+        self.base_url = base_url
+        self.api_key = api_key
+        self.name = "base"
 
-    def _default_base_url(self) -> str:
-        """Return the default base URL for the provider."""
-        raise NotImplementedError
+    @abstractmethod
+    def complete(self, prompt: str, max_tokens: int) -> Response:
+        """Generate completion"""
+        pass
 
-    def chat_completion(self, messages: List[Dict[str, str]], model: str) -> str:
-        """Send a chat completion request."""
-        raise NotImplementedError
-
-    def get_models(self) -> List[str]:
-        """Get list of available models."""
-        raise NotImplementedError
+    def _estimate_tokens(self, text: str) -> int:
+        """Rough token estimation (1 token ≈ 4 characters)"""
+        return int(len(text) / 4)
 
 
 class ClaudeProvider(BaseProvider):
-    """Provider for Anthropic Claude API."""
+    """Claude (Anthropic) provider"""
 
-    def _default_base_url(self) -> str:
-        return "https://api.anthropic.com/v1"
+    def __init__(self, base_url: str, api_key: str):
+        super().__init__(base_url, api_key)
+        self.name = "claude"
+        self.model = "claude-opus"
+        self.client = Anthropic(api_key=api_key, base_url=base_url)
+        self.cost_per_1m_tokens = 30000  # $30 per 1M tokens
 
-    def chat_completion(self, messages: List[Dict[str, str]], model: str = "claude-3-opus-20240229") -> str:
-        """Send a chat completion request to Claude."""
-        import requests
+    def complete(self, prompt: str, max_tokens: int) -> Response:
+        """Generate completion using Claude"""
 
-        payload = {
-            "model": model,
-            "messages": messages,
-            "max_tokens": 4096
-        }
+        start_time = time.time()
 
-        headers = {
-            "x-api-key": self.api_key,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json"
-        }
+        try:
+            response = self.client.messages.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                messages=[
+                    {"role": "user", "content": prompt}
+                ]
+            )
 
-        response = requests.post(f"{self.base_url}/messages", json=payload, headers=headers)
-        response.raise_for_status()
+            text = response.content[0].text
+            latency = time.time() - start_time
 
-        return response.json()["content"][0]["text"]
+            # Estimate tokens and cost
+            input_tokens = self._estimate_tokens(prompt)
+            output_tokens = self._estimate_tokens(text)
+            total_tokens = input_tokens + output_tokens
+            cost = (total_tokens / 1_000_000) * self.cost_per_1m_tokens
 
-    def get_models(self) -> List[str]:
-        """Get list of Claude models."""
-        return [
-            "claude-3-opus-20240229",
-            "claude-3-sonnet-20240229",
-            "claude-3-haiku-20240307",
-            "claude-2.1",
-            "claude-2.0",
-            "claude-instant-1.2"
-        ]
+            logger.info(f"Claude: {total_tokens} tokens, {latency:.2f}s, ${cost:.4f}")
+
+            return Response(
+                text=text,
+                provider="claude",
+                tokens_used=total_tokens,
+                latency=latency,
+                cost=cost
+            )
+
+        except Exception as e:
+            logger.error(f"Claude API error: {str(e)}")
+            raise
 
 
 class GPTProvider(BaseProvider):
-    """Provider for OpenAI ChatGPT API."""
+    """GPT (OpenAI) provider"""
 
-    def _default_base_url(self) -> str:
-        return "https://api.openai.com/v1"
+    def __init__(self, base_url: str, api_key: str):
+        super().__init__(base_url, api_key)
+        self.name = "gpt"
+        self.model = "gpt-4o-mini"
+        self.client = OpenAI(api_key=api_key, base_url=base_url)
+        self.cost_per_1m_tokens = 15000  # $15 per 1M tokens (cheaper)
 
-    def chat_completion(self, messages: List[Dict[str, str]], model: str = "gpt-4") -> str:
-        """Send a chat completion request to GPT."""
-        import requests
+    def complete(self, prompt: str, max_tokens: int) -> Response:
+        """Generate completion using GPT"""
 
-        payload = {
-            "model": model,
-            "messages": messages,
-            "max_tokens": 4096
-        }
+        start_time = time.time()
 
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "content-type": "application/json"
-        }
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                messages=[
+                    {"role": "user", "content": prompt}
+                ]
+            )
 
-        response = requests.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
-        response.raise_for_status()
+            text = response.choices[0].message.content
+            latency = time.time() - start_time
 
-        return response.json()["choices"][0]["message"]["content"]
+            # Estimate tokens and cost
+            input_tokens = self._estimate_tokens(prompt)
+            output_tokens = self._estimate_tokens(text)
+            total_tokens = input_tokens + output_tokens
+            cost = (total_tokens / 1_000_000) * self.cost_per_1m_tokens
 
-    def get_models(self) -> List[str]:
-        """Get list of GPT models."""
-        return [
-            "gpt-4o",
-            "gpt-4-turbo",
-            "gpt-4",
-            "gpt-3.5-turbo",
-            "gpt-3.5-turbo-16k"
-        ]
+            logger.info(f"GPT: {total_tokens} tokens, {latency:.2f}s, ${cost:.4f}")
+
+            return Response(
+                text=text,
+                provider="gpt",
+                tokens_used=total_tokens,
+                latency=latency,
+                cost=cost
+            )
+
+        except Exception as e:
+            logger.error(f"GPT API error: {str(e)}")
+            raise
+
+
+class GeminiProvider(BaseProvider):
+    """Gemini (Google) provider - placeholder"""
+
+    def __init__(self, base_url: str, api_key: str):
+        super().__init__(base_url, api_key)
+        self.name = "gemini"
+        self.model = "gemini-pro"
+        self.cost_per_1m_tokens = 20000  # $20 per 1M tokens
+
+    def complete(self, prompt: str, max_tokens: int) -> Response:
+        """Generate completion using Gemini"""
+        # TODO: Implement Gemini API
+        raise NotImplementedError("Gemini provider coming soon")

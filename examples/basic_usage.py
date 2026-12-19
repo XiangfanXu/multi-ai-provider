@@ -1,34 +1,29 @@
-"""
-Basic usage example for multi-ai-provider.
-"""
+"""Basic usage example"""
 
-from multi_ai_provider import AIRouter, ClaudeProvider, GPTProvider
+from multi_ai_provider import AIRouter
 
+# Initialize router with multiple providers
+router = AIRouter([
+    {
+        "provider": "claude",
+        "api_key": "sk-ant-xxx",  # Replace with your key
+        "base_url": "https://api.anthropic.com"
+    },
+    {
+        "provider": "gpt",
+        "api_key": "sk-openai-xxx",  # Replace with your key
+        "base_url": "https://api.openai.com"
+    }
+])
 
-def main():
-    # Create providers
-    claude = ClaudeProvider(api_key="your-claude-api-key")
-    gpt = GPTProvider(api_key="your-openai-api-key")
+# Simple completion
+response = router.complete(
+    prompt="What is quantum computing?",
+    max_tokens=500
+)
 
-    # Create router with providers
-    router = AIRouter(providers=[claude, gpt])
-
-    # Send a message
-    messages = [
-        {"role": "user", "content": "Hello, how are you?"}
-    ]
-
-    # Automatic provider selection based on model
-    response = router.chat_completion(messages, model="claude-3-opus-20240229")
-    print(f"Claude response: {response}")
-
-    # Switch to GPT
-    response = router.chat_completion(messages, model="gpt-4")
-    print(f"GPT response: {response}")
-
-    # Get usage metrics
-    print(f"Metrics: {router.get_metrics()}")
-
-
-if __name__ == "__main__":
-    main()
+print(f"Provider: {response.provider}")
+print(f"Response: {response.text}")
+print(f"Tokens: {response.tokens_used}")
+print(f"Latency: {response.latency:.2f}s")
+print(f"Cost: ${response.cost:.4f}")

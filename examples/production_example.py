@@ -1,51 +1,93 @@
-"""
-Production usage example with error handling and retry logic.
-"""
+"""Production environment example - Scale content generation"""
 
-import time
-from typing import List, Dict
-from multi_ai_provider import AIRouter, ClaudeProvider, GPTProvider
+from multi_ai_provider import AIRouter
+import json
 
+# Production setup
+router = AIRouter([
+    {
+        "provider": "claude",
+        "api_key": "sk-yqi-xxx",
+        "base_url": "https://api.yqiai.ai",
+        "cost_per_1m_tokens": 30000
+    },
+    {
+        "provider": "gpt",
+        "api_key": "sk-yqi-xxx",
+        "base_url": "https://api.yqiai.ai/v1",
+        "cost_per_1m_tokens": 15000
+    }
+], monthly_budget=1000, track_usage=True)
 
-def chat_with_retry(router: AIRouter, messages: List[Dict[str, str]],
-                    model: str = None, max_retries: int = 3) -> str:
-    """
-    Send a chat message with automatic retry on failure.
-    """
-    for attempt in range(max_retries):
-        try:
-            return router.chat_completion(messages, model)
-        except Exception as e:
-            if attempt < max_retries - 1:
-                print(f"Attempt {attempt + 1} failed, retrying...: {e}")
-                time.sleep(1)
-            else:
-                raise e
-    raise RuntimeError("All retries failed")
+print("=" * 60)
+print("PRODUCTION EXAMPLE - CONTENT GENERATION AT SCALE")
+print("=" * 60)
 
+# Generate multiple articles
+articles = []
+topics = [
+    "Introduction to Machine Learning",
+    "Advanced Python Tips",
+    "Cloud Architecture Patterns",
+    "Database Optimization",
+    "API Design Best Practices",
+]
 
-def main():
-    # Initialize providers with API keys from environment
-    claude = ClaudeProvider()
-    gpt = GPTProvider()
+for i, topic in enumerate(topics):
+    # Alternate between cheap and quality
+    if i % 2 == 0:
+        # Simple articles - use cheap model
+        response = router.complete(
+            prompt=f"Write a 200-word article about: {topic}",
+            max_tokens=300,
+            strategy="cost"
+        )
+    else:
+        # Detailed articles - use quality model
+        response = router.complete(
+            prompt=f"Write a comprehensive 500-word article about: {topic}",
+            max_tokens=800,
+            strategy="quality"
+        )
 
-    router = AIRouter(providers=[claude, gpt])
+    articles.append({
+        "title": topic,
+        "provider": response.provider,
+        "cost": response.cost,
+        "tokens": response.tokens_used,
+        "latency": response.latency
+    })
 
-    # Example conversation
-    conversation = [
-        {"role": "user", "content": "What are the benefits of using multiple AI providers?"},
-    ]
+    # Monitor budget
+    stats = router.usage_stats()
+    if stats["remaining_budget"] and stats["remaining_budget"] < 200:
+        print("\n⚠️  Budget running low, switching to cost optimization")
+        # In production, would switch routing strategy here
 
-    try:
-        response = chat_with_retry(router, conversation, model="claude-3-opus-20240229")
-        print(f"Claude: {response}")
+print("\n" + "=" * 60)
+print("GENERATED ARTICLES")
+print("=" * 60)
 
-        # Get cost metrics
-        print(f"\nUsage metrics: {router.get_metrics()}")
+for article in articles:
+    print(f"\n📄 {article['title']}")
+    print(f"   Provider: {article['provider']}")
+    print(f"   Cost: ${article['cost']:.4f}")
+    print(f"   Tokens: {article['tokens']}")
+    print(f"   Latency: {article['latency']:.2f}s")
 
-    except Exception as e:
-        print(f"Error: {e}")
+# Final statistics
+print("\n" + "=" * 60)
+print("FINAL STATISTICS")
+print("=" * 60)
 
+final_stats = router.usage_stats()
+print(json.dumps(final_stats, indent=2))
 
-if __name__ == "__main__":
-    main()
+# Cost analysis
+total_cost = final_stats["total_cost"]
+remaining = final_stats["remaining_budget"]
+utilization = (total_cost / (total_cost + remaining)) * 100 if remaining else 100
+
+print(f"\n💰 Budget Utilization: {utilization:.1f}%")
+print(f"💵 Cost per Article: ${total_cost / len(articles):.4f}")
+print(f"⚡ Avg Latency: {sum(a['latency'] for a in articles) / len(articles):.2f}s")
